@@ -1,0 +1,19 @@
+<resources>
+    <string name="app_name">Ashtanga Wellness</string>
+    <string name="app_subtitle">Acharya Vagbhata\'s Ashtanga Hridayam</string>
+    <string name="nav_today">Today</string>
+    <string name="nav_routine">Dinacharya</string>
+    <string name="nav_meal_water">Water &amp; Meals</string>
+    <string name="nav_seasons">Seasons</string>
+    <string name="nav_library">Library</string>
+    <string name="disclaimer_title">Responsible Preventive Wellness</string>
+    <string name="disclaimer_body">These classical Ayurvedic lifestyle practices are for general preventive wellness and education. They do not replace medical diagnosis or treatment; always consult a qualified physician before stopping or changing prescribed medications.</string>
+    <string name="disclaimer_accept">I Understand, Begin</string>
+    <string name="btn_finished_eating">I Just Finished Eating</string>
+    <string name="btn_reset_timer">Reset Timer</string>
+    <string name="mode_classical">Classical Full Routine</string>
+    <string name="mode_urban">20-Min Urban Mode</string>
+    <string name="search_tips_hint">Search tips, herbs, urges, or chapters...</string>
+    <string name="viruddha_title">Viruddha Ahara &amp; Liquid Checker</string>
+    <string name="ritusandhi_alert_title">14-Day Ritusandhi Transition Window</string>
+</resources>
