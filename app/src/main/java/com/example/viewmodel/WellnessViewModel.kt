@@ -13,6 +13,7 @@ import com.example.data.ViruddhaEvaluation
 import com.example.data.ViruddhaItem
 import com.example.data.WellnessPreferencesRepository
 import com.example.data.WellnessTip
+import com.example.notifications.WellnessNotificationScheduler
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -32,6 +33,13 @@ enum class WellnessDestination(val route: String, val label: String) {
     LIBRARY("tip_library", "Library")
 }
 
+data class DayHabitSummary(
+    val isoDate: String,
+    val shortDayLabel: String,
+    val completedCount: Int,
+    val isToday: Boolean
+)
+
 data class WellnessUiState(
     val isLoaded: Boolean = false,
     val currentTab: WellnessDestination = WellnessDestination.TODAY,
@@ -42,6 +50,7 @@ data class WellnessUiState(
     val selectedRituId: String = AshtangaKnowledgeBase.indianSeasons[0].id,
     val ritusandhiInfo: RitusandhiInfo = AshtangaKnowledgeBase.detectRitusandhi(1, 1),
     val completedStepIds: Set<String> = emptySet(),
+    val last7DaysHistory: List<DayHabitSummary> = emptyList(),
     val isUrbanMode: Boolean = false,
     val streakDays: Int = 0,
     val mealTimerEndEpochMs: Long = 0L,
@@ -51,8 +60,8 @@ data class WellnessUiState(
     val oilPullingRemainingSeconds: Int = 0,
     val oilPullingRunning: Boolean = false,
     val oilPullingCompleted: Boolean = false,
-    val selectedItemA: ViruddhaItem = AshtangaKnowledgeBase.viruddhaItems[0], // Milk
-    val selectedItemB: ViruddhaItem = AshtangaKnowledgeBase.viruddhaItems[1], // Banana
+    val selectedItemA: ViruddhaItem = AshtangaKnowledgeBase.viruddhaItems[0],
+    val selectedItemB: ViruddhaItem = AshtangaKnowledgeBase.viruddhaItems[1],
     val viruddhaEvaluation: ViruddhaEvaluation = AshtangaKnowledgeBase.evaluateFoodPairing(
         AshtangaKnowledgeBase.viruddhaItems[0],
         AshtangaKnowledgeBase.viruddhaItems[1]
@@ -65,7 +74,22 @@ data class WellnessUiState(
     val showBeginnerGuideSheet: Boolean = false,
     val starterGuideDismissed: Boolean = false,
     val viruddhaCheckedEver: Boolean = false,
-    val mealsSubTab: Int = 0 // 0 = Water & Stomach, 1 = Food Pairing Checker
+    val mealsSubTab: Int = 0, // 0 = Water & Stomach, 1 = Food Checker, 2 = Langhana & Pulses Planner
+    // Background Notification Toggles
+    val brahmaMuhurtaReminderEnabled: Boolean = false,
+    val mealWaterAlertEnabled: Boolean = false,
+    val pulseSoakReminderEnabled: Boolean = false,
+    val notificationStatusNote: String? = null,
+    // Weekly Langhana & Overnight Pulse-Soaking Planner
+    val selectedPulseName: String = "Green Gram / Moong (Mudga)",
+    val pulseSoakedTonight: Boolean = false,
+    val langhanaFastEndEpochMs: Long = 0L,
+    val langhanaFastRemainingSeconds: Long = 0L,
+    val langhanaMoongDayLoggedToday: Boolean = false,
+    // 1-Minute Evening Reflection (Sadvritta & 5 Dharaniya Vegas)
+    val eveningReflectionCompletedToday: Boolean = false,
+    val selectedMentalUrgesToRelease: Set<String> = emptySet(),
+    val eveningReflectionNote: String = ""
 ) {
     val dinacharyaSteps: List<DinacharyaStep>
         get() = AshtangaKnowledgeBase.dinacharyaSteps
@@ -104,12 +128,14 @@ data class WellnessUiState(
 class WellnessViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repository = WellnessPreferencesRepository(application.applicationContext)
+    private val notificationScheduler = WellnessNotificationScheduler(application.applicationContext)
     private val _uiState = MutableStateFlow(WellnessUiState())
     val uiState: StateFlow<WellnessUiState> = _uiState.asStateFlow()
 
     private val timeFormat = SimpleDateFormat("hh:mm a", Locale.ENGLISH)
     private val dateFormat = SimpleDateFormat("EEE, dd MMM", Locale.ENGLISH)
     private val isoDateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.ENGLISH)
+    private val dayLetterFormat = SimpleDateFormat("EEEEE", Locale.ENGLISH)
 
     private var hasInitializedRituSelection = false
 
@@ -137,20 +163,39 @@ class WellnessViewModel(application: Application) : AndroidViewModel(application
                     0
                 }
                 val now = System.currentTimeMillis()
-                val remainingSecs = ((persisted.mealTimerEndEpochMs - now) / 1000L).coerceAtLeast(0L)
+                val mealRemaining = ((persisted.mealTimerEndEpochMs - now) / 1000L).coerceAtLeast(0L)
+                val fastRemaining = ((persisted.langhanaFastEndEpochMs - now) / 1000L).coerceAtLeast(0L)
+                val historyStrip = buildLast7DaysHistory(
+                    historyMap = persisted.dailyHabitHistory,
+                    todayIso = today,
+                    todayCount = activeSteps.size
+                )
+                val reflectionDoneToday = persisted.eveningReflectionDate == today
 
                 _uiState.update { state ->
                     state.copy(
                         isLoaded = true,
                         completedStepIds = activeSteps,
+                        last7DaysHistory = historyStrip,
                         isUrbanMode = persisted.isUrbanMode,
                         streakDays = effectiveStreak,
                         mealTimerEndEpochMs = persisted.mealTimerEndEpochMs,
-                        mealTimerRemainingSeconds = remainingSecs,
+                        mealTimerRemainingSeconds = mealRemaining,
                         mealTimerUsedToday = persisted.mealTimerUsedDate == today,
                         showOnboardingDisclaimer = !persisted.disclaimerAccepted,
                         starterGuideDismissed = persisted.starterGuideDismissed,
-                        viruddhaCheckedEver = persisted.viruddhaCheckedEver
+                        viruddhaCheckedEver = persisted.viruddhaCheckedEver,
+                        brahmaMuhurtaReminderEnabled = persisted.brahmaMuhurtaReminderEnabled,
+                        mealWaterAlertEnabled = persisted.mealWaterAlertEnabled,
+                        pulseSoakReminderEnabled = persisted.pulseSoakReminderEnabled,
+                        selectedPulseName = persisted.selectedPulseName,
+                        pulseSoakedTonight = persisted.pulseSoakedDate == today,
+                        langhanaFastEndEpochMs = persisted.langhanaFastEndEpochMs,
+                        langhanaFastRemainingSeconds = fastRemaining,
+                        langhanaMoongDayLoggedToday = persisted.langhanaMoongDayDate == today,
+                        eveningReflectionCompletedToday = reflectionDoneToday,
+                        selectedMentalUrgesToRelease = if (reflectionDoneToday) persisted.releasedMentalUrges else state.selectedMentalUrgesToRelease,
+                        eveningReflectionNote = if (reflectionDoneToday) persisted.eveningReflectionNote else state.eveningReflectionNote
                     )
                 }
             }
@@ -207,6 +252,12 @@ class WellnessViewModel(application: Application) : AndroidViewModel(application
             }
             val mealJustFinished = wasMealRunning && mealRemaining == 0L
 
+            val fastRemaining = if (state.langhanaFastEndEpochMs > now) {
+                (state.langhanaFastEndEpochMs - now) / 1000L
+            } else {
+                0L
+            }
+
             val wasOilRunning = state.oilPullingRunning && state.oilPullingRemainingSeconds > 0
             val nextOilRemaining = if (wasOilRunning) {
                 state.oilPullingRemainingSeconds - 1
@@ -219,6 +270,7 @@ class WellnessViewModel(application: Application) : AndroidViewModel(application
             state.copy(
                 mealTimerRemainingSeconds = mealRemaining,
                 mealTimerCompleted = state.mealTimerCompleted || mealJustFinished,
+                langhanaFastRemainingSeconds = fastRemaining,
                 oilPullingRemainingSeconds = nextOilRemaining,
                 oilPullingRunning = nextOilRunning,
                 oilPullingCompleted = state.oilPullingCompleted || oilJustFinished
@@ -244,9 +296,7 @@ class WellnessViewModel(application: Application) : AndroidViewModel(application
 
     fun setUrbanMode(isUrban: Boolean) {
         _uiState.update { it.copy(isUrbanMode = isUrban) }
-        viewModelScope.launch {
-            repository.setUrbanMode(isUrban)
-        }
+        viewModelScope.launch { repository.setUrbanMode(isUrban) }
     }
 
     fun startPostMealWaterTimer() {
@@ -261,9 +311,10 @@ class WellnessViewModel(application: Application) : AndroidViewModel(application
                 mealTimerCompleted = false
             )
         }
-        viewModelScope.launch {
-            repository.setMealTimerEnd(endMs, today)
+        if (_uiState.value.mealWaterAlertEnabled) {
+            notificationScheduler.schedulePostMealWaterReminder(endMs)
         }
+        viewModelScope.launch { repository.setMealTimerEnd(endMs, today) }
     }
 
     fun resetPostMealWaterTimer() {
@@ -274,9 +325,8 @@ class WellnessViewModel(application: Application) : AndroidViewModel(application
                 mealTimerCompleted = false
             )
         }
-        viewModelScope.launch {
-            repository.setMealTimerEnd(0L, todayIsoDate())
-        }
+        notificationScheduler.cancelPostMealWaterReminder()
+        viewModelScope.launch { repository.setMealTimerEnd(0L, todayIsoDate()) }
     }
 
     fun toggleOilPullingTimer() {
@@ -287,7 +337,7 @@ class WellnessViewModel(application: Application) : AndroidViewModel(application
                 val startSeconds = if (state.oilPullingRemainingSeconds > 0) {
                     state.oilPullingRemainingSeconds
                 } else {
-                    5 * 60 // 5-minute Gandusha session
+                    5 * 60
                 }
                 state.copy(
                     oilPullingRemainingSeconds = startSeconds,
@@ -308,6 +358,139 @@ class WellnessViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    // --- Background Notification Controls ---
+    fun setBrahmaMuhurtaReminder(enabled: Boolean) {
+        _uiState.update {
+            it.copy(
+                brahmaMuhurtaReminderEnabled = enabled,
+                notificationStatusNote = if (enabled) {
+                    "Brahma Muhurta reminder set for 5:15 AM daily."
+                } else {
+                    "Brahma Muhurta reminder turned off."
+                }
+            )
+        }
+        notificationScheduler.scheduleBrahmaMuhurtaReminder(enabled)
+        viewModelScope.launch { repository.setBrahmaMuhurtaReminder(enabled) }
+    }
+
+    fun setMealWaterAlert(enabled: Boolean) {
+        _uiState.update {
+            it.copy(
+                mealWaterAlertEnabled = enabled,
+                notificationStatusNote = if (enabled) {
+                    "You will get a background alert when your 60-minute post-meal timer ends."
+                } else {
+                    "Post-meal background notification turned off."
+                }
+            )
+        }
+        val currentEnd = _uiState.value.mealTimerEndEpochMs
+        if (enabled && currentEnd > System.currentTimeMillis()) {
+            notificationScheduler.schedulePostMealWaterReminder(currentEnd)
+        } else if (!enabled) {
+            notificationScheduler.cancelPostMealWaterReminder()
+        }
+        viewModelScope.launch { repository.setMealWaterAlert(enabled) }
+    }
+
+    fun setPulseSoakReminder(enabled: Boolean) {
+        val pulse = _uiState.value.selectedPulseName
+        _uiState.update {
+            it.copy(
+                pulseSoakReminderEnabled = enabled,
+                notificationStatusNote = if (enabled) {
+                    "9:00 PM reminder set to soak $pulse overnight."
+                } else {
+                    "Overnight pulse-soaking reminder turned off."
+                }
+            )
+        }
+        notificationScheduler.schedulePulseSoakReminder(enabled, pulse)
+        viewModelScope.launch { repository.setPulseSoakReminder(enabled) }
+    }
+
+    fun notifyPermissionDenied() {
+        _uiState.update {
+            it.copy(
+                notificationStatusNote = "Notifications permission was declined. In-app timers and checklists still work normally."
+            )
+        }
+    }
+
+    // --- Weekly Langhana & Overnight Pulse-Soaking Planner ---
+    fun selectPulseForSoaking(pulseName: String) {
+        _uiState.update { it.copy(selectedPulseName = pulseName) }
+        if (_uiState.value.pulseSoakReminderEnabled) {
+            notificationScheduler.schedulePulseSoakReminder(true, pulseName)
+        }
+        viewModelScope.launch { repository.setSelectedPulse(pulseName) }
+    }
+
+    fun togglePulseSoakedTonight() {
+        val nowSoaked = !_uiState.value.pulseSoakedTonight
+        val targetDate = if (nowSoaked) todayIsoDate() else ""
+        _uiState.update { it.copy(pulseSoakedTonight = nowSoaked) }
+        viewModelScope.launch { repository.setPulseSoakedDate(targetDate) }
+    }
+
+    fun startLanghanaOvernightFast(hours: Int = 14) {
+        val durationSeconds = hours * 3600L
+        val endMs = System.currentTimeMillis() + durationSeconds * 1000L
+        _uiState.update {
+            it.copy(
+                langhanaFastEndEpochMs = endMs,
+                langhanaFastRemainingSeconds = durationSeconds
+            )
+        }
+        viewModelScope.launch { repository.setLanghanaFastEnd(endMs) }
+    }
+
+    fun resetLanghanaOvernightFast() {
+        _uiState.update {
+            it.copy(
+                langhanaFastEndEpochMs = 0L,
+                langhanaFastRemainingSeconds = 0L
+            )
+        }
+        viewModelScope.launch { repository.setLanghanaFastEnd(0L) }
+    }
+
+    fun toggleLanghanaMoongDay() {
+        val logged = !_uiState.value.langhanaMoongDayLoggedToday
+        val targetDate = if (logged) todayIsoDate() else ""
+        _uiState.update { it.copy(langhanaMoongDayLoggedToday = logged) }
+        viewModelScope.launch { repository.setLanghanaMoongDayDate(targetDate) }
+    }
+
+    // --- 1-Minute Evening Reflection (Sadvritta & 5 Dharaniya Vegas) ---
+    fun toggleMentalUrgeSelection(sanskritName: String) {
+        _uiState.update { state ->
+            val next = state.selectedMentalUrgesToRelease.toMutableSet().apply {
+                if (contains(sanskritName)) remove(sanskritName) else add(sanskritName)
+            }
+            state.copy(selectedMentalUrgesToRelease = next)
+        }
+    }
+
+    fun updateEveningReflectionNote(note: String) {
+        _uiState.update { it.copy(eveningReflectionNote = note.take(180)) }
+    }
+
+    fun completeEveningReflection() {
+        val state = _uiState.value
+        val today = todayIsoDate()
+        _uiState.update { it.copy(eveningReflectionCompletedToday = true) }
+        viewModelScope.launch {
+            repository.saveEveningReflection(
+                todayDate = today,
+                releasedUrges = state.selectedMentalUrgesToRelease,
+                note = state.eveningReflectionNote
+            )
+        }
+    }
+
+    // --- Viruddha Ahara Checker & Navigation ---
     fun selectViruddhaItemA(item: ViruddhaItem) {
         val currentB = _uiState.value.selectedItemB
         _uiState.update {
@@ -347,7 +530,7 @@ class WellnessViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun selectMealsSubTab(index: Int) {
-        _uiState.update { it.copy(mealsSubTab = index.coerceIn(0, 1)) }
+        _uiState.update { it.copy(mealsSubTab = index.coerceIn(0, 2)) }
     }
 
     fun openFoodChecker() {
@@ -364,6 +547,15 @@ class WellnessViewModel(application: Application) : AndroidViewModel(application
             it.copy(
                 currentTab = WellnessDestination.WATER_MEALS,
                 mealsSubTab = 0
+            )
+        }
+    }
+
+    fun openLanghanaPlanner() {
+        _uiState.update {
+            it.copy(
+                currentTab = WellnessDestination.WATER_MEALS,
+                mealsSubTab = 2
             )
         }
     }
@@ -387,9 +579,7 @@ class WellnessViewModel(application: Application) : AndroidViewModel(application
                 showTourReplayDialog = false
             )
         }
-        viewModelScope.launch {
-            repository.acceptDisclaimer()
-        }
+        viewModelScope.launch { repository.acceptDisclaimer() }
     }
 
     fun openDisclaimerModal() {
@@ -425,6 +615,25 @@ class WellnessViewModel(application: Application) : AndroidViewModel(application
     fun dismissStarterGuide() {
         _uiState.update { it.copy(starterGuideDismissed = true) }
         viewModelScope.launch { repository.dismissStarterGuide() }
+    }
+
+    private fun buildLast7DaysHistory(
+        historyMap: Map<String, Int>,
+        todayIso: String,
+        todayCount: Int
+    ): List<DayHabitSummary> {
+        val result = mutableListOf<DayHabitSummary>()
+        for (daysAgo in 6 downTo 0) {
+            val cal = Calendar.getInstance()
+            cal.add(Calendar.DAY_OF_YEAR, -daysAgo)
+            val date = cal.time
+            val iso = isoDateFormat.format(date)
+            val label = dayLetterFormat.format(date)
+            val isToday = iso == todayIso
+            val count = if (isToday) todayCount else (historyMap[iso] ?: 0)
+            result.add(DayHabitSummary(iso, label, count, isToday))
+        }
+        return result
     }
 
     private fun todayIsoDate(): String = isoDateFormat.format(Date())

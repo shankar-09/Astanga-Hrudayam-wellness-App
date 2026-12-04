@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.LocalDrink
+import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Restaurant
 import androidx.compose.material.icons.outlined.WaterDrop
@@ -35,6 +36,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -62,6 +65,7 @@ import com.example.data.KitchenLiquidRule
 import com.example.data.ViruddhaItem
 import com.example.ui.components.ChapterCitationBadge
 import com.example.ui.components.EditorialSectionHeader
+import com.example.ui.components.LanghanaPulsePlannerSection
 import com.example.ui.components.ResponsibleWellnessFooter
 import com.example.ui.components.SimpleHelperStrip
 import com.example.ui.components.SutraCalloutCard
@@ -85,9 +89,16 @@ fun WaterAndMealsScreen(
     onSelectSubTab: (Int) -> Unit,
     onStartMealTimer: () -> Unit,
     onResetMealTimer: () -> Unit,
+    onToggleMealAlert: (Boolean) -> Unit,
     onSelectViruddhaA: (ViruddhaItem) -> Unit,
     onSelectViruddhaB: (ViruddhaItem) -> Unit,
     onApplyViruddhaPreset: (String, String) -> Unit,
+    onSelectPulse: (String) -> Unit,
+    onTogglePulseSoakedTonight: () -> Unit,
+    onTogglePulseReminder: (Boolean) -> Unit,
+    onStartOvernightFast: (Int) -> Unit,
+    onResetOvernightFast: () -> Unit,
+    onToggleMoongSoupDay: () -> Unit,
     onOpenGuide: () -> Unit,
     onOpenDisclaimer: () -> Unit,
     modifier: Modifier = Modifier
@@ -101,14 +112,14 @@ fun WaterAndMealsScreen(
     ) {
         item {
             EditorialSectionHeader(
-                eyebrow = "Water, Meals & Compatibility • Sutrasthana Ch. 5–8",
+                eyebrow = "Water, Meals & Fasting • Sutrasthana Ch. 5–14",
                 title = "Water & Meals",
-                subtitle = "Keep digestion strong with smart water timing and safe food pairings.",
+                subtitle = "Protect digestion with smart water timing, safe food pairings, and weekly fasting & pulse planning.",
                 onOpenGuide = onOpenGuide
             )
         }
 
-        // Clean 2-Tab Switcher so the screen stays focused and effortless!
+        // Clean 3-Tab Switcher: Water | Checker | Planner
         item {
             Row(
                 modifier = Modifier
@@ -119,116 +130,149 @@ fun WaterAndMealsScreen(
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 MealsSubTabPill(
-                    label = "Water & Stomach",
+                    label = "Water",
                     selected = uiState.mealsSubTab == 0,
                     testTag = "meals_subtab_water",
                     onClick = { onSelectSubTab(0) },
                     modifier = Modifier.weight(1f)
                 )
                 MealsSubTabPill(
-                    label = "Food Checker",
+                    label = "Checker",
                     selected = uiState.mealsSubTab == 1,
                     testTag = "meals_subtab_checker",
                     onClick = { onSelectSubTab(1) },
                     modifier = Modifier.weight(1f)
                 )
+                MealsSubTabPill(
+                    label = "Planner",
+                    selected = uiState.mealsSubTab == 2,
+                    testTag = "meals_subtab_planner",
+                    onClick = { onSelectSubTab(2) },
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
 
-        if (uiState.mealsSubTab == 0) {
-            item {
-                SimpleHelperStrip(
-                    message = "Tap 'I Just Finished Eating' after a meal. Small warm sips during meals are great — wait 60 minutes for a full glass."
-                )
-            }
+        when (uiState.mealsSubTab) {
+            0 -> {
+                item {
+                    SimpleHelperStrip(
+                        message = "Tap 'I Just Finished Eating' after a meal. Small warm sips during meals are great — wait 60 minutes for a full glass."
+                    )
+                }
 
-            // 1. Smart 60-Minute Post-Meal Water Timer
-            item {
-                PostMealWaterTimerCard(
-                    remainingSeconds = uiState.mealTimerRemainingSeconds,
-                    isCompleted = uiState.mealTimerCompleted,
-                    onStartTimer = onStartMealTimer,
-                    onResetTimer = onResetMealTimer
-                )
-            }
+                // 1. Smart 60-Minute Post-Meal Water Timer
+                item {
+                    PostMealWaterTimerCard(
+                        remainingSeconds = uiState.mealTimerRemainingSeconds,
+                        isCompleted = uiState.mealTimerCompleted,
+                        mealAlertEnabled = uiState.mealWaterAlertEnabled,
+                        onStartTimer = onStartMealTimer,
+                        onResetTimer = onResetMealTimer,
+                        onToggleMealAlert = onToggleMealAlert
+                    )
+                }
 
-            // 2. Visual 4-Part Stomach Rule Diagram
-            item {
-                FourPartStomachDiagramCard()
-            }
+                // 2. Visual 4-Part Stomach Rule Diagram
+                item {
+                    FourPartStomachDiagramCard()
+                }
 
-            // 3. Morning Water (Ushapana) Classical Context
-            item {
-                SutraCalloutCard(
-                    title = "Morning Water (Ushapana)",
-                    body = AshtangaKnowledgeBase.USHAPANA_GUIDANCE,
-                    chapter = "Ashtanga Hridayam, Sutrasthana Ch. 5",
-                    accentColor = WarmTurmericAmber
-                )
-            }
+                // 3. Morning Water (Ushapana) Classical Context
+                item {
+                    SutraCalloutCard(
+                        title = "Morning Water (Ushapana)",
+                        body = AshtangaKnowledgeBase.USHAPANA_GUIDANCE,
+                        chapter = "Ashtanga Hridayam, Sutrasthana Ch. 5",
+                        accentColor = WarmTurmericAmber
+                    )
+                }
 
-            // 4. Collapsible 6 Kitchen Liquid Rules so page stays clean
-            item {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("toggle_kitchen_liquids_button")
-                        .clickable { showKitchenLiquids = !showKitchenLiquids },
-                    colors = CardDefaults.cardColors(containerColor = SoftParchment),
-                    shape = MaterialTheme.shapes.medium,
-                    border = BorderStroke(1.dp, ParchmentBorder)
-                ) {
-                    Row(
+                // 4. Collapsible 6 Kitchen Liquid Rules so page stays clean
+                item {
+                    Card(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                            .testTag("toggle_kitchen_liquids_button")
+                            .clickable { showKitchenLiquids = !showKitchenLiquids },
+                        colors = CardDefaults.cardColors(containerColor = SoftParchment),
+                        shape = MaterialTheme.shapes.medium,
+                        border = BorderStroke(1.dp, ParchmentBorder)
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Everyday Kitchen Liquid Rules (6)",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = DeepForestGreen,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "Warm water, buttermilk, curd, honey, ghee & milk",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Everyday Kitchen Liquid Rules (6)",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = DeepForestGreen,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "Warm water, buttermilk, curd, honey, ghee & milk",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Icon(
+                                imageVector = if (showKitchenLiquids) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                                contentDescription = "Expand kitchen liquid rules",
+                                tint = DeepForestGreen
                             )
                         }
-                        Icon(
-                            imageVector = if (showKitchenLiquids) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
-                            contentDescription = "Expand kitchen liquid rules",
-                            tint = DeepForestGreen
-                        )
+                    }
+                }
+
+                if (showKitchenLiquids) {
+                    items(AshtangaKnowledgeBase.kitchenLiquidRules, key = { it.id }) { rule ->
+                        KitchenLiquidCard(rule = rule)
                     }
                 }
             }
 
-            if (showKitchenLiquids) {
-                items(AshtangaKnowledgeBase.kitchenLiquidRules, key = { it.id }) { rule ->
-                    KitchenLiquidCard(rule = rule)
+            1 -> {
+                item {
+                    SimpleHelperStrip(
+                        message = "Tap any Quick Check button below, or pick two foods to see instantly if they are safe together."
+                    )
+                }
+
+                // Focused Viruddha Ahara & Liquid Compatibility Checker
+                item {
+                    ViruddhaCheckerCard(
+                        selectedA = uiState.selectedItemA,
+                        selectedB = uiState.selectedItemB,
+                        evaluation = uiState.viruddhaEvaluation,
+                        onSelectA = onSelectViruddhaA,
+                        onSelectB = onSelectViruddhaB,
+                        onApplyPreset = onApplyViruddhaPreset
+                    )
                 }
             }
-        } else {
-            item {
-                SimpleHelperStrip(
-                    message = "Tap any Quick Check button below, or pick two foods to see instantly if they are safe together."
-                )
-            }
 
-            // Focused Viruddha Ahara & Liquid Compatibility Checker
-            item {
-                ViruddhaCheckerCard(
-                    selectedA = uiState.selectedItemA,
-                    selectedB = uiState.selectedItemB,
-                    evaluation = uiState.viruddhaEvaluation,
-                    onSelectA = onSelectViruddhaA,
-                    onSelectB = onSelectViruddhaB,
-                    onApplyPreset = onApplyViruddhaPreset
-                )
+            else -> {
+                item {
+                    SimpleHelperStrip(
+                        message = "Plan overnight pulse soaking (Moong/Chana) and a gentle weekly 12–14 hour digestive rest."
+                    )
+                }
+
+                item {
+                    LanghanaPulsePlannerSection(
+                        uiState = uiState,
+                        onSelectPulse = onSelectPulse,
+                        onTogglePulseSoakedTonight = onTogglePulseSoakedTonight,
+                        onTogglePulseReminder = onTogglePulseReminder,
+                        onStartOvernightFast = onStartOvernightFast,
+                        onResetOvernightFast = onResetOvernightFast,
+                        onToggleMoongSoupDay = onToggleMoongSoupDay
+                    )
+                }
             }
         }
 
@@ -274,8 +318,10 @@ private fun MealsSubTabPill(
 private fun PostMealWaterTimerCard(
     remainingSeconds: Long,
     isCompleted: Boolean,
+    mealAlertEnabled: Boolean,
     onStartTimer: () -> Unit,
-    onResetTimer: () -> Unit
+    onResetTimer: () -> Unit,
+    onToggleMealAlert: (Boolean) -> Unit
 ) {
     val isRunning = remainingSeconds > 0L
     val progress = (remainingSeconds / 3600f).coerceIn(0f, 1f)
@@ -418,6 +464,48 @@ private fun PostMealWaterTimerCard(
                             Text(stringResource(R.string.btn_reset_timer), color = DeepForestGreen)
                         }
                     }
+                }
+            }
+
+            // Optional Background Alert Toggle right on the Water Timer Card
+            Surface(
+                color = Color.White,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, ParchmentBorder)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.NotificationsActive,
+                            contentDescription = "Post-meal notification toggle",
+                            tint = WarmTurmericAmber,
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Text(
+                            text = "Notify me after 60 minutes",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = DeepForestGreen
+                        )
+                    }
+                    Switch(
+                        checked = mealAlertEnabled,
+                        onCheckedChange = onToggleMealAlert,
+                        modifier = Modifier.testTag("switch_water_card_alert"),
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = DeepForestGreen
+                        )
+                    )
                 }
             }
 

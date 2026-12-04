@@ -2,7 +2,9 @@ package com.example
 
 import com.example.data.AshtangaKnowledgeBase
 import com.example.data.TipCategory
+import com.example.data.WellnessPreferencesRepository
 import com.example.ui.components.formatCountdown
+import com.example.ui.components.formatHoursMinutesSeconds
 import com.example.viewmodel.WellnessUiState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -49,10 +51,23 @@ class WellnessUiStateTest {
     }
 
     @Test
-    fun `countdown formatter handles full hour, mid-countdown, zero, and negative safely`() {
+    fun `countdown formatters handle minutes, hours, zero, and negative safely`() {
         assertEquals("60:00", formatCountdown(3600L))
         assertEquals("05:09", formatCountdown(309L))
         assertEquals("00:00", formatCountdown(0L))
         assertEquals("00:00", formatCountdown(-15L))
+
+        assertEquals("14:00:00", formatHoursMinutesSeconds(14L * 3600L))
+        assertEquals("01:05:09", formatHoursMinutesSeconds(3909L))
+        assertEquals("00:00:00", formatHoursMinutesSeconds(-5L))
+    }
+
+    @Test
+    fun `seven-day habit history encodes and decodes cleanly`() {
+        val sample = mapOf("2026-12-04" to 6, "2026-12-03" to 3, "2026-12-02" to 8)
+        val encoded = WellnessPreferencesRepository.encodeHistory(sample)
+        val decoded = WellnessPreferencesRepository.decodeHistory(encoded)
+        assertEquals(sample, decoded)
+        assertTrue(WellnessPreferencesRepository.decodeHistory("").isEmpty())
     }
 }

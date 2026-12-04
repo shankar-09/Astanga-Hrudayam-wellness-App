@@ -57,8 +57,11 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.DinacharyaStep
 import com.example.ui.components.ChapterCitationBadge
+import com.example.ui.components.DailyRemindersCard
 import com.example.ui.components.EditorialSectionHeader
+import com.example.ui.components.EveningReflectionCard
 import com.example.ui.components.ResponsibleWellnessFooter
+import com.example.ui.components.SevenDayHabitStrip
 import com.example.ui.components.SimpleHelperStrip
 import com.example.ui.components.formatCountdown
 import com.example.ui.theme.DeepForestGreen
@@ -77,6 +80,12 @@ fun DinacharyaScreen(
     onSelectUrbanMode: (Boolean) -> Unit,
     onToggleOilPullingTimer: () -> Unit,
     onResetOilPullingTimer: () -> Unit,
+    onToggleBrahmaReminder: (Boolean) -> Unit,
+    onToggleMealAlert: (Boolean) -> Unit,
+    onTogglePulseReminder: (Boolean) -> Unit,
+    onToggleMentalUrge: (String) -> Unit,
+    onUpdateReflectionNote: (String) -> Unit,
+    onSaveEveningReflection: () -> Unit,
     onOpenGuide: () -> Unit,
     onOpenDisclaimer: () -> Unit,
     modifier: Modifier = Modifier
@@ -191,8 +200,24 @@ fun DinacharyaScreen(
                             modifier = Modifier.weight(1f)
                         )
                     }
+
+                    // 7-Day Habit History Dot Strip
+                    SevenDayHabitStrip(history = uiState.last7DaysHistory)
                 }
             }
+        }
+
+        // Collapsible Background Alerts & Reminders (Brahma Muhurta, Meal Water, Pulse Soaking)
+        item {
+            DailyRemindersCard(
+                brahmaEnabled = uiState.brahmaMuhurtaReminderEnabled,
+                mealAlertEnabled = uiState.mealWaterAlertEnabled,
+                pulseSoakEnabled = uiState.pulseSoakReminderEnabled,
+                statusNote = uiState.notificationStatusNote,
+                onToggleBrahma = onToggleBrahmaReminder,
+                onToggleMealAlert = onToggleMealAlert,
+                onTogglePulseSoak = onTogglePulseReminder
+            )
         }
 
         // Clean Expandable 8-Step Checklist
@@ -213,6 +238,18 @@ fun DinacharyaScreen(
                 },
                 onToggleOilPullingTimer = onToggleOilPullingTimer,
                 onResetOilPullingTimer = onResetOilPullingTimer
+            )
+        }
+
+        // 1-Minute Evening Reflection (Sadvritta & 5 Dharaniya Vegas)
+        item {
+            EveningReflectionCard(
+                completedToday = uiState.eveningReflectionCompletedToday,
+                selectedUrges = uiState.selectedMentalUrgesToRelease,
+                note = uiState.eveningReflectionNote,
+                onToggleUrge = onToggleMentalUrge,
+                onNoteChange = onUpdateReflectionNote,
+                onSaveReflection = onSaveEveningReflection
             )
         }
 
